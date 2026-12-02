@@ -55,24 +55,42 @@ async def _probe_vcodec(path):
         return ""
 
 
-def _render_card(station):
+def _render_card(station, art_url=None):
     """Render a static placeholder image (station name + LIVE over the radio art)
     to stream as the voice-chat video feed. Cached per station."""
-    key = hashlib.md5(station.encode()).hexdigest()[:10]
+    key = hashlib.md5((station + (art_url or "")).encode()).hexdigest()[:10]
     out = os.path.join("downloads", f"rcard_{key}.png")
     if os.path.exists(out):
         return out
     W, H = 1280, 720
-    try:
-        if str(RADIO_IMG).startswith("http"):
-            data = urllib.request.urlopen(RADIO_IMG, timeout=12).read()
-            bg = Image.open(io.BytesIO(data)).convert("RGB")
-        else:
-            bg = Image.open(RADIO_IMG).convert("RGB")
-        bg = bg.resize((W, H))
-        bg = Image.blend(bg, Image.new("RGB", (W, H), (0, 0, 0)), 0.5)  # darken for legibility
-    except Exception:
-        bg = Image.new("RGB", (W, H), (18, 18, 28))
+    # Try to fetch station artwork (GTA stations have logos at gtamusic.fun/logos/{game}/{station}.webp)
+    bg = None
+    if art_url:
+        try:
+            data = urllib.request.urlopen(art_url, timeout=12).read()
+            bg = Image.open(io.BytesIO(data)).convert("RGBA")
+            # Resize to cover, maintaining aspect ratio
+            bg.thumbnail((W, H), Image.LANCZOS)
+            # Create dark backdrop
+            backdrop = Image.new("RGB", (W, H), (18, 18, 28))
+            # Center the artwork
+            x = (W - bg.width) // 2
+            y = (H - bg.height) // 2
+            backdrop.paste(bg, (x, y), bg if bg.mode == "RGBA" else None)
+            bg = backdrop
+        except Exception:
+            bg = None
+    if bg is None:
+        try:
+            if str(RADIO_IMG).startswith("http"):
+                data = urllib.request.urlopen(RADIO_IMG, timeout=12).read()
+                bg = Image.open(io.BytesIO(data)).convert("RGB")
+            else:
+                bg = Image.open(RADIO_IMG).convert("RGB")
+            bg = bg.resize((W, H))
+            bg = Image.blend(bg, Image.new("RGB", (W, H), (0, 0, 0)), 0.5)  # darken for legibility
+        except Exception:
+            bg = Image.new("RGB", (W, H), (18, 18, 28))
     draw = ImageDraw.Draw(bg)
     try:
         f_big = ImageFont.truetype("driver/source/medium.ttf", 66)
@@ -171,6 +189,211 @@ DEFAULT_STATIONS = [
     ("SomaFM Covers — eclectic", "https://somafm.com/covers.pls"),
     ("SomaFM Doomed — ambient", "https://somafm.com/doomed.pls"),
 ]
+
+# GTA Radio (gtamusic.fun) — full in-game station broadcasts, organized by game.
+# These are fixed-length recordings, not endless live streams: playback stops at the
+# end. The site simulates "live" by seeking in its JS; here we just start from the top.
+# Format: (display_name, stream_url, game_id, station_slug)
+# Artwork: https://gtamusic.fun/logos/{game_id}/{station_slug}.webp (HD: /logos-hd/{station_slug}.webp)
+GTA_STATIONS = {
+    "GTA 1 (1997)": [
+        ("N-CT FM", "https://audio.gtamusic.fun/stations/LTnXhpncxuA.m4a", "gta1", "n-ct-fm"),
+        ("Radio '76 FM", "https://audio.gtamusic.fun/stations/TE_ElOiPfzQ.m4a", "gta1", "radio-76-fm"),
+        ("Head Radio", "https://audio.gtamusic.fun/stations/lUqQperoyUc.m4a", "gta1", "head-radio"),
+        ("The Fix FM", "https://audio.gtamusic.fun/stations/zdVEgLqOAY0.m4a", "gta1", "the-fix-fm"),
+        ("It's Unleashed FM", "https://audio.gtamusic.fun/stations/BzcGPZT8Co4.m4a", "gta1", "its-unleashed-fm"),
+        ("The Fergus Buckner Show FM", "https://audio.gtamusic.fun/stations/J5ze_4lZOHs.m4a", "gta1", "the-fergus-buckner-show-fm"),
+        ("Brooklyn Underground FM", "https://audio.gtamusic.fun/stations/KdibDxLGUQA.m4a", "gta1", "brooklyn-underground-fm"),
+    ],
+    "GTA London (1999)": [
+        ("Bush Sounds", "https://audio.gtamusic.fun/stations/bN0p889iNLE.m4a", "london", "bush-sounds"),
+        ("Heavy Heavy Monster Sound", "https://audio.gtamusic.fun/stations/OEojCo6ixKA.m4a", "london", "heavy-heavy-monster-sound"),
+        ("Blow Upradio", "https://audio.gtamusic.fun/stations/WC2N9FuyK2U.m4a", "london", "blow-upradio"),
+        ("Kaleidoscope", "https://audio.gtamusic.fun/stations/MCidPDqHLBc.m4a", "london", "kaleidoscope"),
+        ("Sound of Soho", "https://audio.gtamusic.fun/stations/9ZVdR_4UEf8.m4a", "london", "sound-of-soho"),
+        ("Radio Penelope", "https://audio.gtamusic.fun/stations/7gEvRgfcbNM.m4a", "london", "radio-penelope"),
+        ("Radio Andorra", "https://audio.gtamusic.fun/stations/-K21D_NgW7E.m4a", "london", "radio-andorra"),
+        ("Westminster Wireless", "https://audio.gtamusic.fun/stations/uOkDQEkuLkk.m4a", "london", "westminster-wireless"),
+        ("Radio 7", "https://audio.gtamusic.fun/stations/kRyYke_hdTE.m4a", "london", "radio-7"),
+        ("GTA Pomp", "https://audio.gtamusic.fun/stations/c7NgrKlHm_w.m4a", "london", "gta-pomp"),
+        ("GTA Spy Theme", "https://audio.gtamusic.fun/stations/ap2ix7A_NH4.m4a", "london", "gta-spy-theme"),
+        ("Austin Allegro Chase", "https://audio.gtamusic.fun/stations/m-cxv2oy5u8.m4a", "london", "austin-allegro-chase"),
+    ],
+    "GTA 2 (1999)": [
+        ("Head Radio", "https://audio.gtamusic.fun/stations/Vm0BawsJZX8.m4a", "gta2", "head-radio"),
+        ("Rockstar Radio", "https://audio.gtamusic.fun/stations/KEUlQYWqdIU.m4a", "gta2", "rockstar-radio"),
+        ("KREZ", "https://audio.gtamusic.fun/stations/ggPvlJYt024.m4a", "gta2", "krez"),
+        ("Lo-Fi FM", "https://audio.gtamusic.fun/stations/-FWKeX-TzbE.m4a", "gta2", "lo-fi-fm"),
+        ("Futuro FM", "https://audio.gtamusic.fun/stations/J9rH8t974KE.m4a", "gta2", "futuro-fm"),
+        ("Funami FM", "https://audio.gtamusic.fun/stations/kiuQ0OGDPSY.m4a", "gta2", "funami-fm"),
+        ("Lithium FM", "https://audio.gtamusic.fun/stations/mnX12FQljqc.m4a", "gta2", "lithium-fm"),
+        ("King 130.7", "https://audio.gtamusic.fun/stations/m-69IIauJQA.m4a", "gta2", "king-130-7"),
+        ("Osmosis FM", "https://audio.gtamusic.fun/stations/Jjx8ljQvwuY.m4a", "gta2", "osmosis-fm"),
+        ("Heavenly Radio", "https://audio.gtamusic.fun/stations/fp6fDqcb4b8.m4a", "gta2", "heavenly-radio"),
+        ("KGBH", "https://audio.gtamusic.fun/stations/YnjvZaA6UIY.m4a", "gta2", "kgbh"),
+    ],
+    "GTA 3 (2001)": [
+        ("Head Radio", "https://audio.gtamusic.fun/stations/ZQ-RJgttbxk.m4a", "gta3", "head-radio"),
+        ("Double Clef FM", "https://audio.gtamusic.fun/stations/9bw1KjcAogI.m4a", "gta3", "double-clef-fm"),
+        ("K-Jah", "https://audio.gtamusic.fun/stations/UaeqnBXhgis.m4a", "gta3", "k-jah"),
+        ("Rise FM", "https://audio.gtamusic.fun/stations/oGmy00Ty5CY.m4a", "gta3", "rise-fm"),
+        ("Lips 106", "https://audio.gtamusic.fun/stations/wCSpNINlZ6I.m4a", "gta3", "lips-106"),
+        ("Game Radio", "https://audio.gtamusic.fun/stations/eeKl3DuHu9o.m4a", "gta3", "game-radio"),
+        ("MSX FM", "https://audio.gtamusic.fun/stations/E8CYbJxl0M8.m4a", "gta3", "msx-fm"),
+        ("Flashback 95.6", "https://audio.gtamusic.fun/stations/68oEhjYy25g.m4a", "gta3", "flashback-95-6"),
+        ("Chatterbox FM", "https://audio.gtamusic.fun/stations/sfd-QYL6BS8.m4a", "gta3", "chatterbox-fm"),
+    ],
+    "GTA Vice City (2002)": [
+        ("Wildstyle", "https://audio.gtamusic.fun/stations/F83ko1SAFDY.m4a", "vc", "wildstyle"),
+        ("Flash FM", "https://audio.gtamusic.fun/stations/IH9X6LBrADs.m4a", "vc", "flash-fm"),
+        ("K-Chat", "https://audio.gtamusic.fun/stations/uL-Jh05sPSY.m4a", "vc", "k-chat"),
+        ("Fever 105", "https://audio.gtamusic.fun/stations/UQ5mXkJqnb4.m4a", "vc", "fever-105"),
+        ("V-Rock", "https://audio.gtamusic.fun/stations/51t5o0PQjZg.m4a", "vc", "v-rock"),
+        ("VCPR", "https://audio.gtamusic.fun/stations/NqAh-S0nhVk.m4a", "vc", "vcpr"),
+        ("Radio Espantoso", "https://audio.gtamusic.fun/stations/qleI4nDxAI8.m4a", "vc", "radio-espantoso"),
+        ("Emotion 98.3", "https://audio.gtamusic.fun/stations/9mOExO2BIEQ.m4a", "vc", "emotion-98-3"),
+        ("Wave 103", "https://audio.gtamusic.fun/stations/9h9oGETYjuc.m4a", "vc", "wave-103"),
+    ],
+    "GTA San Andreas (2004)": [
+        ("Playback FM", "https://audio.gtamusic.fun/stations/uvkkN2REaXQ.m4a", "sa", "playback-fm"),
+        ("K-Rose", "https://audio.gtamusic.fun/stations/89Fk57m1eYs.m4a", "sa", "k-rose"),
+        ("K-DST", "https://audio.gtamusic.fun/stations/LAoHCMu4xto.m4a", "sa", "k-dst"),
+        ("Bounce FM", "https://audio.gtamusic.fun/stations/KZUfoNjKAPU.m4a", "sa", "bounce-fm"),
+        ("SF-UR", "https://audio.gtamusic.fun/stations/SlVicJ9SZt4.m4a", "sa", "sf-ur"),
+        ("Radio Los Santos", "https://audio.gtamusic.fun/stations/nQByeQ8f6Fk.m4a", "sa", "radio-los-santos"),
+        ("Radio X", "https://audio.gtamusic.fun/stations/LKo2DoOb5nc.m4a", "sa", "radio-x"),
+        ("CSR 103.9", "https://audio.gtamusic.fun/stations/ZxBUyIaPOo8.m4a", "sa", "csr-103-9"),
+        ("K-Jah West", "https://audio.gtamusic.fun/stations/CCk3ZBv3KkA.m4a", "sa", "k-jah-west"),
+        ("Master Sounds 98.3", "https://audio.gtamusic.fun/stations/SSJou5wCuEc.m4a", "sa", "master-sounds-98-3"),
+        ("WCTR", "https://audio.gtamusic.fun/stations/bZcgMrHnDfI.m4a", "sa", "wctr"),
+    ],
+    "GTA Liberty City Stories (2005)": [
+        ("Head Radio", "https://audio.gtamusic.fun/stations/3NTf9s6oC_k.m4a", "lcs", "head-radio"),
+        ("Double Clef FM", "https://audio.gtamusic.fun/stations/RZfybeNP10M.m4a", "lcs", "double-clef-fm"),
+        ("K-Jah", "https://audio.gtamusic.fun/stations/I5sO-AuWGeY.m4a", "lcs", "k-jah"),
+        ("Rise FM", "https://audio.gtamusic.fun/stations/nCN6GiJXQE0.m4a", "lcs", "rise-fm"),
+        ("Lips 106", "https://audio.gtamusic.fun/stations/5WOoh-q7gXM.m4a", "lcs", "lips-106"),
+        ("Radio Del Mundo", "https://audio.gtamusic.fun/stations/HNyOgRt9Dqw.m4a", "lcs", "radio-del-mundo"),
+        ("MSX 98", "https://audio.gtamusic.fun/stations/9D-Pt9gR4FE.m4a", "lcs", "msx-98"),
+        ("Flashback FM", "https://audio.gtamusic.fun/stations/NYVOGtXtims.m4a", "lcs", "flashback-fm"),
+        ("The Liberty Jam", "https://audio.gtamusic.fun/stations/XGm7nZ2HMKE.m4a", "lcs", "the-liberty-jam"),
+        ("LCFR", "https://audio.gtamusic.fun/stations/fiei3AvegZo.m4a", "lcs", "lcfr"),
+    ],
+    "GTA Vice City Stories (2006)": [
+        ("Flash FM", "https://audio.gtamusic.fun/stations/-uKkxGb3OcM.m4a", "vcs", "flash-fm"),
+        ("V-Rock", "https://audio.gtamusic.fun/stations/L0ejZEUwSeg.m4a", "vcs", "v-rock"),
+        ("Paradise FM", "https://audio.gtamusic.fun/stations/Ti360Mx_0aE.m4a", "vcs", "paradise-fm"),
+        ("VCFL", "https://audio.gtamusic.fun/stations/gQlsIr8wTN0.m4a", "vcs", "vcfl"),
+        ("Radio Espantoso", "https://audio.gtamusic.fun/stations/Y2ZxIkZANks.m4a", "vcs", "radio-espantoso"),
+        ("Emotion 98.3", "https://audio.gtamusic.fun/stations/on8PwFZCep0.m4a", "vcs", "emotion-98-3"),
+        ("Wave 103", "https://audio.gtamusic.fun/stations/NDnVROj95lM.m4a", "vcs", "wave-103"),
+        ("Fresh 105 FM", "https://audio.gtamusic.fun/stations/PR61dYsqCBQ.m4a", "vcs", "fresh-105-fm"),
+        ("VCPR", "https://audio.gtamusic.fun/stations/YC3pwio0fXc.m4a", "vcs", "vcpr"),
+    ],
+    "GTA 4 (2008)": [
+        ("The Vibe 98.8", "https://audio.gtamusic.fun/stations/0oATCfERMV0.m4a", "iv", "the-vibe-98-8"),
+        ("Liberty Rock Radio 97.8", "https://audio.gtamusic.fun/stations/7-XncPlc67s.m4a", "iv", "liberty-rock-radio"),
+        ("Radio Broker", "https://audio.gtamusic.fun/stations/XCZQlOhIT1o.m4a", "iv", "radio-broker"),
+        ("The Journey", "https://audio.gtamusic.fun/stations/rJvoeLBVccw.m4a", "iv", "the-journey"),
+        ("Massive B Soundsystem 96.9", "https://audio.gtamusic.fun/stations/TjP8cGVqomo.m4a", "iv", "massive-b"),
+        ("K109 The Studio", "https://audio.gtamusic.fun/stations/2FtTnv_hLmE.m4a", "iv", "k109-the-studio"),
+        ("WKTT Radio", "https://audio.gtamusic.fun/stations/VR2kgSlgXSk.m4a", "iv", "wktt"),
+        ("Liberty City Hardcore", "https://audio.gtamusic.fun/stations/STobvX5-i9I.m4a", "iv", "liberty-city-hardcore"),
+        ("The Beat 102.7", "https://audio.gtamusic.fun/stations/TcU3f6OX6gA.m4a", "iv", "the-beat-102-7"),
+        ("Jazz Nation Radio 108.5", "https://audio.gtamusic.fun/stations/3K51DawYRwI.m4a", "iv", "jazz-nation-radio"),
+        ("Electro-Choc", "https://audio.gtamusic.fun/stations/xOC0GwunvgA.m4a", "iv", "electro-choc"),
+        ("San Juan Sounds", "https://audio.gtamusic.fun/stations/hB71o1Va_R8.m4a", "iv", "san-juan-sounds"),
+        ("The Classics 104.1", "https://audio.gtamusic.fun/stations/6Esu5VZwB1s.m4a", "iv", "the-classics-104-1"),
+        ("IF99 International Funk", "https://audio.gtamusic.fun/stations/4XyglHX42S8.m4a", "iv", "if99"),
+        ("Tuff Gong Radio", "https://audio.gtamusic.fun/stations/MPKJd0lcolY.m4a", "iv", "tuff-gong-radio"),
+        ("Fusion FM", "https://audio.gtamusic.fun/stations/6V4U3FyneYc.m4a", "iv", "fusion-fm"),
+        ("Vladivostok FM", "https://audio.gtamusic.fun/stations/PWvpbK27bT0.m4a", "iv", "vladivostok-fm"),
+        ("Public Liberty Radio", "https://audio.gtamusic.fun/stations/bi4eSyVb5XY.m4a", "iv", "public-liberty-radio"),
+        ("Integrity 2.0", "https://audio.gtamusic.fun/stations/i_G2VDtuP4s.m4a", "iv", "integrity-2-0"),
+        ("Vice City FM", "https://audio.gtamusic.fun/stations/JNQkffG6FZI.m4a", "iv", "vice-city-fm"),
+        ("RamJam FM", "https://audio.gtamusic.fun/stations/TNPnzSJw9DE.m4a", "iv", "ramjam-fm"),
+        ("Self-Actualization FM", "https://audio.gtamusic.fun/stations/IVGWMbjsAow.m4a", "iv", "self-actualization-fm"),
+    ],
+    "GTA Chinatown Wars (2009)": [
+        ("Sinowav FM", "https://audio.gtamusic.fun/stations/jwAxubeaUPo.m4a", "ctw", "sinowav-fm"),
+        ("DFA", "https://audio.gtamusic.fun/stations/RsZSlRJ_haY.m4a", "ctw", "dfa"),
+        ("Turntables on the Hudson", "https://audio.gtamusic.fun/stations/VVy6Ayg7Rd8.m4a", "ctw", "turntables-on-the-hudson"),
+        ("Tortoise", "https://audio.gtamusic.fun/stations/i59OkaF9h0k.m4a", "ctw", "tortoise"),
+        ("Anvil", "https://audio.gtamusic.fun/stations/5bdCwPMBpeI.m4a", "ctw", "anvil"),
+        ("Truth & Soul", "https://audio.gtamusic.fun/stations/e8siqui1Cbg.m4a", "ctw", "truth-and-soul"),
+        ("DJ Khalil", "https://audio.gtamusic.fun/stations/GjycUjFvy4c.m4a", "ctw", "dj-khalil"),
+        ("Prairie Cartel", "https://audio.gtamusic.fun/stations/L4Rzc1l3Oc0.m4a", "ctw", "prairie-cartel"),
+        ("Deadmau5", "https://audio.gtamusic.fun/stations/Am-OjMO4xok.m4a", "ctw", "deadmau5"),
+        ("Ticklah", "https://audio.gtamusic.fun/stations/43SOTopgGW4.m4a", "ctw", "ticklah"),
+        ("Alchemist", "https://audio.gtamusic.fun/stations/bPdpC1AtJ_A.m4a", "ctw", "alchemist"),
+    ],
+    "GTA 5 / Online (2013)": [
+        ("Los Santos Rock Radio", "https://audio.gtamusic.fun/stations/xhXAJD_Q8uU.m4a", "v", "los-santos-rock-radio"),
+        ("Non-Stop-Pop FM", "https://audio.gtamusic.fun/stations/Fjp0wu3lEHk.m4a", "v", "non-stop-pop-fm"),
+        ("Radio Los Santos", "https://audio.gtamusic.fun/stations/C3_FSXZtRe8.m4a", "v", "radio-los-santos"),
+        ("Channel X", "https://audio.gtamusic.fun/stations/HHG44PJ0oyo.m4a", "v", "channel-x"),
+        ("West Coast Talk Radio", "https://audio.gtamusic.fun/stations/mg2j-__J_5c.m4a", "v", "wctr"),
+        ("Rebel Radio", "https://audio.gtamusic.fun/stations/HeLsaX1I5B4.m4a", "v", "rebel-radio"),
+        ("Soulwax FM", "https://audio.gtamusic.fun/stations/EhsQZl8BFz8.m4a", "v", "soulwax-fm"),
+        ("East Los FM", "https://audio.gtamusic.fun/stations/xTpsoTmhdNc.m4a", "v", "east-los-fm"),
+        ("West Coast Classics", "https://audio.gtamusic.fun/stations/z0Wf3IuZnf0.m4a", "v", "west-coast-classics"),
+        ("Blaine County Radio", "https://audio.gtamusic.fun/stations/HS1IG2uy1VE.m4a", "v", "blaine-county-radio"),
+        ("Blue Ark", "https://audio.gtamusic.fun/stations/LRdjhqMYSGg.m4a", "v", "blue-ark"),
+        ("Worldwide FM", "https://audio.gtamusic.fun/stations/GgIB2WClkwY.m4a", "v", "worldwide-fm"),
+        ("FlyLo FM", "https://audio.gtamusic.fun/stations/3P-ux63rHkU.m4a", "v", "flylo-fm"),
+        ("The Lowdown 91.1", "https://audio.gtamusic.fun/stations/RT9h-C24idQ.m4a", "v", "the-lowdown-91-1"),
+        ("Radio Mirror Park", "https://audio.gtamusic.fun/stations/SDWHIACuuaQ.m4a", "v", "radio-mirror-park"),
+        ("Space 103.2", "https://audio.gtamusic.fun/stations/6TnV43UWoqk.m4a", "v", "space-103-2"),
+        ("Vinewood Boulevard Radio", "https://audio.gtamusic.fun/stations/5fnGyUc2eFs.m4a", "v", "vinewood-boulevard-radio"),
+        ("The Lab", "https://audio.gtamusic.fun/stations/Xy75nA56vcc.m4a", "v", "the-lab"),
+        ("blonded Los Santos 97.8 FM", "https://audio.gtamusic.fun/stations/-tVumJBaTWY.m4a", "v", "blonded-los-santos"),
+        ("Los Santos Underground Radio", "https://audio.gtamusic.fun/stations/I2Xjuz-mnN0.m4a", "v", "los-santos-underground-radio"),
+        ("iFruit Radio", "https://audio.gtamusic.fun/stations/fpvJaphZ2_g.m4a", "v", "ifruit-radio"),
+        ("Still Slipping Los Santos", "https://audio.gtamusic.fun/stations/P3qixldzDow.m4a", "v", "still-slipping"),
+        ("Kult FM 99.1", "https://audio.gtamusic.fun/stations/9cL6IDCtuzs.m4a", "v", "kult-fm"),
+        ("The Music Locker", "https://audio.gtamusic.fun/stations/dBvMBYbUZFc.m4a", "v", "music-locker"),
+        ("MOTOMAMI Los Santos", "https://audio.gtamusic.fun/stations/30uA_Hppzpc.m4a", "v", "motomami"),
+    ],
+    "GTA 6 (2026)": [
+        ("Flash FM", "https://audio.gtamusic.fun/stations/p331__yVXW0.m4a", "vi", "flash-fm"),
+        ("Cocoteo FM", "https://audio.gtamusic.fun/stations/FD186kT3-H4.m4a", "vi", "cocoteo-fm"),
+        ("Dirty South Classics", "https://audio.gtamusic.fun/stations/6x0mbfqxkJU.m4a", "vi", "dirty-south-classics"),
+        ("Back Country Radio", "https://audio.gtamusic.fun/stations/zraN7Fv0GJM.m4a", "vi", "back-country-radio"),
+        ("AfroBank FM", "https://audio.gtamusic.fun/stations/7vuW7yNLUnQ.m4a", "vi", "afrobank-fm"),
+        ("The Chamber 106.6", "https://audio.gtamusic.fun/stations/fqMm_h9VKPc.m4a", "vi", "the-chamber-106-6"),
+        ("Vice City FM", "https://audio.gtamusic.fun/stations/ZF_ae0Nyb5A.m4a", "vi", "vice-city-fm"),
+        ("V-Rock", "https://audio.gtamusic.fun/stations/-RwK09PE-lw.m4a", "vi", "v-rock"),
+        ("Emotion 98.3", "https://audio.gtamusic.fun/stations/lRnmUTFZMBg.m4a", "vi", "emotion-98-3"),
+        ("VCRR", "https://audio.gtamusic.fun/stations/LxdLqlBJIV0.m4a", "vi", "vcrr"),
+        ("Honey FM", "https://audio.gtamusic.fun/stations/W_e5eUNgIqE.m4a", "vi", "honey-fm"),
+        ("Stockyard FM", "https://audio.gtamusic.fun/stations/kyaZvQSUF4k.m4a", "vi", "stockyard-fm"),
+        ("Worldwide FM", "https://audio.gtamusic.fun/stations/5EEEOXYH4f4.m4a", "vi", "worldwide-fm"),
+        ("CircoLoco Records Radio", "https://audio.gtamusic.fun/stations/FOAnBR8LugM.m4a", "vi", "circoloco-records-radio"),
+        ("Kaleidoscope FM", "https://audio.gtamusic.fun/stations/vSgT06Fwrb4.m4a", "vi", "kaleidoscope-fm"),
+        ("Radio La Ola", "https://audio.gtamusic.fun/stations/GqLYAUj9Gco.m4a", "vi", "radio-la-ola"),
+        ("Radio On-U", "https://audio.gtamusic.fun/stations/HCpVk2SHjTs.m4a", "vi", "radio-on-u"),
+        ("Gloriana Blues Radio", "https://audio.gtamusic.fun/stations/9Rxk96-0pFM.m4a", "vi", "gloriana-blues-radio"),
+        ("Leonida Jazz Radio", "https://audio.gtamusic.fun/stations/13V3vbCH4cw.m4a", "vi", "leonida-jazz-radio"),
+        ("Symphony FM", "https://audio.gtamusic.fun/stations/adG_RoLgOfo.m4a", "vi", "symphony-fm"),
+        ("The Vault Radio", "https://audio.gtamusic.fun/stations/GHQk-Ju5mME.m4a", "vi", "the-vault-radio"),
+        ("WKTT", "https://audio.gtamusic.fun/stations/Yo0JCZsmN4E.m4a", "vi", "wktt"),
+        ("The Wipe", "https://audio.gtamusic.fun/stations/ur_PsGA1D4U.m4a", "vi", "the-wipe"),
+        ("The Sniper of La Perle", "https://audio.gtamusic.fun/stations/zYTQuZuzSqY.m4a", "vi", "the-sniper-of-la-perle"),
+        ("Drunk Kings", "https://audio.gtamusic.fun/stations/7sqUadYuiyM.m4a", "vi", "drunk-kings"),
+        ("Final Act", "https://audio.gtamusic.fun/stations/gzDouepDNR4.m4a", "vi", "final-act"),
+        ("Fuck, Marry, Murder", "https://audio.gtamusic.fun/stations/yGq7Edtl-ps.m4a", "vi", "fuck-marry-murder"),
+        ("The Safe Trap", "https://audio.gtamusic.fun/stations/r49m8lWlv2U.m4a", "vi", "the-safe-trap"),
+        ("Vice City True Stories", "https://audio.gtamusic.fun/stations/B1pkLW8on_o.m4a", "vi", "vice-city-true-stories"),
+    ],
+}
+
+# Build flat list for backwards compat with RADIO_STATIONS env override
+def _build_flat_stations():
+    flat = list(DEFAULT_STATIONS)
+    for game, stations in GTA_STATIONS.items():
+        for name, url, game_id, station_slug in stations:
+            flat.append((f"{game} — {name}", url, game_id, station_slug))
+    return flat
 
 
 def _load_stations():
@@ -602,9 +825,16 @@ async def _play_retry(chat_id, stream, tries=2, delay=2.5):
 @errors_cb
 async def radio_tune(c: Client, query: CallbackQuery):
     try:
-        name, url = STATIONS[int(query.data.split(":")[1])]
+        station_data = STATIONS[int(query.data.split(":")[1])]
     except (ValueError, IndexError):
         return await query.answer("list changed — reopen /radio", show_alert=True)
+    # station_data can be (name, url) or (name, url, game_id, station_slug)
+    if len(station_data) == 4:
+        name, url, game_id, station_slug = station_data
+        art_url = f"https://gtamusic.fun/logos/{game_id}/{station_slug}.webp"
+    else:
+        name, url = station_data
+        art_url = None
     chat_id = query.message.chat.id
     thread_id = getattr(query.message, "message_thread_id", None)
     member = await c.get_chat_member(chat_id, query.from_user.id)
@@ -616,7 +846,7 @@ async def radio_tune(c: Client, query: CallbackQuery):
     await query.answer("tuning in…")
     await query.edit_message_text(f"📻 tuning **{name[:60]}**…")
     stream = await _resolve(url)
-    card_img = await asyncio.to_thread(_render_card, name)
+    card_img = await asyncio.to_thread(_render_card, name, art_url)
     try:
         await drop_stale_queue(chat_id)
         if card_img:
@@ -652,7 +882,7 @@ async def radio_tune(c: Client, query: CallbackQuery):
     card = await c.send_photo(chat_id, card_img or RADIO_IMG, caption=_caption(name, track), reply_markup=control_panel,
                               message_thread_id=thread_id)
     RADIO[chat_id] = {"msg": card, "stream": stream, "name": name, "track": track,
-                      "last": _caption(name, track), "card": card_img}
+                      "last": _caption(name, track), "card": card_img, "art_url": art_url}
 
 
 async def replay_radio_at_gain(chat_id, vol):
