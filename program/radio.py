@@ -465,7 +465,7 @@ def _game_kb():
         [InlineKeyboardButton(f"🎮 {game}", callback_data=f"rds:{idx}")]
         for idx, game in enumerate(GTA_STATIONS.keys())
     ]
-    rows.append([InlineKeyboardButton("📻 All stations (flat)", callback_data="rdf:0")])
+    rows.append([InlineKeyboardButton("GTA | All radios", callback_data="rdf:0")])
     rows.append([InlineKeyboardButton("🗑 Close", callback_data="cls")])
     return InlineKeyboardMarkup(rows)
 
