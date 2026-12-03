@@ -459,10 +459,47 @@ def _kb(page):
     return InlineKeyboardMarkup(rows)
 
 
+def _game_kb():
+    """Keyboard for selecting a GTA game."""
+    rows = [
+        [InlineKeyboardButton(f"🎮 {game}", callback_data=f"rds:{idx}")]
+        for idx, game in enumerate(GTA_STATIONS.keys())
+    ]
+    rows.append([InlineKeyboardButton("📻 All stations (flat)", callback_data="rdf:0")])
+    rows.append([InlineKeyboardButton("🗑 Close", callback_data="cls")])
+    return InlineKeyboardMarkup(rows)
+
+
+def _station_kb(game_idx, page=0):
+    """Keyboard for selecting a station within a game."""
+    games = list(GTA_STATIONS.keys())
+    game = games[game_idx]
+    stations = GTA_STATIONS[game]
+    start = page * PAGE
+    end = min(start + PAGE, len(stations))
+    rows = [
+        [InlineKeyboardButton(f"📻 {stations[i][0][:52]}", callback_data=f"rdg:{game_idx}:{i}")]
+        for i in range(start, end)
+    ]
+    pages = (len(stations) + PAGE - 1) // PAGE
+    nav = []
+    if page > 0:
+        nav.append(InlineKeyboardButton("◀", callback_data=f"rdsp:{game_idx}:{page - 1}"))
+    if pages > 1:
+        nav.append(InlineKeyboardButton(f"{page + 1}/{pages}", callback_data="rdnoop"))
+    if page < pages - 1:
+        nav.append(InlineKeyboardButton("▶", callback_data=f"rdsp:{game_idx}:{page + 1}"))
+    if nav:
+        rows.append(nav)
+    rows.append([InlineKeyboardButton("◀ Back to games", callback_data="rdgback")])
+    rows.append([InlineKeyboardButton("🗑 Close", callback_data="cls")])
+    return InlineKeyboardMarkup(rows)
+
+
 @Client.on_message(command(["radio", f"radio@{BOT_USERNAME}"]) & other_filters)
 @errors
 async def radio(c: Client, m: Message):
-    await m.reply("📻 **Radio** — pick a station:", reply_markup=_kb(0))
+    await m.reply("📻 **Radio** — choose a game or browse all:", reply_markup=_game_kb())
 
 
 # Active recordings: chat_id -> {proc, out, name, url, tracks, stop(Event), status, start}
@@ -804,6 +841,98 @@ async def radio_noop(_, query: CallbackQuery):
 @Client.on_callback_query(filters.regex(r"^rdp:"))
 @errors_cb
 async def radio_page(_, query: CallbackQuery):
+    page = int(query.data.split(":")[1])
+    await query.edit_message_text("📻 **Radio** — pick a station:", reply_markup=_kb(page))
+
+
+@Client.on_callback_query(filters.regex(r"^rdgback$"))
+@errors_cb
+async def radio_game_back(_, query: CallbackQuery):
+    await query.edit_message_text("📻 **Radio** — choose a game or browse all:", reply_markup=_game_kb())
+
+
+@Client.on_callback_query(filters.regex(r"^rds:(\d+)$"))
+@errors_cb
+async def radio_game_select(_, query: CallbackQuery):
+    game_idx = int(query.data.split(":")[1])
+    games = list(GTA_STATIONS.keys())
+    game = games[game_idx]
+    await query.edit_message_text(f"📻 **{game}** — pick a station:", reply_markup=_station_kb(game_idx, 0))
+
+
+@Client.on_callback_query(filters.regex(r"^rdsp:(\d+):(\d+)$"))
+@errors_cb
+async def radio_station_page(_, query: CallbackQuery):
+    parts = query.data.split(":")
+    game_idx = int(parts[1])
+    page = int(parts[2])
+    games = list(GTA_STATIONS.keys())
+    game = games[game_idx]
+    await query.edit_message_text(f"📻 **{game}** — pick a station:", reply_markup=_station_kb(game_idx, page))
+
+
+@Client.on_callback_query(filters.regex(r"^rdg:(\d+):(\d+)$"))
+@errors_cb
+async def radio_station_select(c: Client, query: CallbackQuery):
+    parts = query.data.split(":")
+    game_idx = int(parts[1])
+    station_idx = int(parts[2])
+    games = list(GTA_STATIONS.keys())
+    game = games[game_idx]
+    station_data = GTA_STATIONS[game][station_idx]
+    name, url, game_id, station_slug = station_data
+    art_url = f"https://gtamusic.fun/logos/{game_id}/{station_slug}.webp"
+    chat_id = query.message.chat.id
+    thread_id = getattr(query.message, "message_thread_id", None)
+    member = await c.get_chat_member(chat_id, query.from_user.id)
+    if not can_manage_vc(member):
+        return await query.answer("💡 admins (manage video chats) only", show_alert=True)
+    ok, reason = await ensure_assistant_in_chat(c, chat_id)
+    if not ok:
+        return await query.answer(f"❌ {reason}"[:190], show_alert=True)
+    await query.answer("tuning in…")
+    await query.edit_message_text(f"📻 tuning **{name[:60]}**…")
+    stream = await _resolve(url)
+    card_img = await asyncio.to_thread(_render_card, name, art_url)
+    try:
+        await drop_stale_queue(chat_id)
+        if card_img:
+            await _play_retry(chat_id, MediaStream(
+                card_img, audio_path=stream,
+                video_parameters=VideoQuality.SD_480p, audio_parameters=AudioQuality.HIGH,
+            ))
+        else:
+            await _play_retry(chat_id, MediaStream(stream, video_flags=MediaStream.Flags.IGNORE))
+        clear_queue(chat_id)
+        add_to_queue(chat_id, name[:70], stream, url, "Audio", 0)
+        set_live(chat_id, True)
+        set_active_thread(chat_id, thread_id)
+    except Exception as e:
+        msg = str(e)
+        if "CreateGroupCall" in msg or "CHAT_ADMIN_REQUIRED" in msg:
+            return await query.edit_message_text(
+                "🚫 **No voice chat is open, and I can't start one here.**\n\n"
+                "Starting a voice chat must be done by the **assistant account**, which "
+                "isn't an admin in this group. Either:\n"
+                "• **start the voice chat manually** first, then try again, or\n"
+                "• make the **assistant an admin** (with *Manage video chats*), "
+                "then `/userbotjoin` and retry."
+            )
+        return await query.edit_message_text(f"🚫 error: `{e}`")
+    track = (await asyncio.to_thread(_icy_metadata, stream)).get("title")
+    try:
+        await query.message.delete()
+    except Exception:
+        pass
+    card = await c.send_photo(chat_id, card_img or RADIO_IMG, caption=_caption(name, track), reply_markup=control_panel,
+                              message_thread_id=thread_id)
+    RADIO[chat_id] = {"msg": card, "stream": stream, "name": name, "track": track,
+                      "last": _caption(name, track), "card": card_img, "art_url": art_url}
+
+
+@Client.on_callback_query(filters.regex(r"^rdf:"))
+@errors_cb
+async def radio_flat_list(_, query: CallbackQuery):
     page = int(query.data.split(":")[1])
     await query.edit_message_text("📻 **Radio** — pick a station:", reply_markup=_kb(page))
 
