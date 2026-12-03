@@ -67,8 +67,11 @@ def _render_card(station, art_url=None):
     bg = None
     if art_url:
         try:
+            log.info(f"Fetching artwork for {station}: {art_url}")
             data = urllib.request.urlopen(art_url, timeout=12).read()
+            log.info(f"Downloaded {len(data)} bytes for {station}")
             bg = Image.open(io.BytesIO(data)).convert("RGBA")
+            log.info(f"Opened image for {station}: {bg.size} {bg.mode}")
             # Resize to cover, maintaining aspect ratio
             bg.thumbnail((W, H), Image.LANCZOS)
             # Create dark backdrop
@@ -78,7 +81,9 @@ def _render_card(station, art_url=None):
             y = (H - bg.height) // 2
             backdrop.paste(bg, (x, y), bg if bg.mode == "RGBA" else None)
             bg = backdrop
-        except Exception:
+            log.info(f"Rendered artwork for {station}")
+        except Exception as e:
+            log.warning(f"Failed to fetch/render artwork for {station}: {e}")
             bg = None
     if bg is None:
         try:
