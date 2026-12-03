@@ -399,7 +399,8 @@ def _build_flat_stations():
 def _load_stations():
     raw = os.getenv("RADIO_STATIONS", "").strip()
     if not raw:
-        return DEFAULT_STATIONS
+        # Include GTA stations by default (can be overridden with RADIO_STATIONS)
+        return _build_flat_stations()
     out = []
     for pair in raw.split(","):
         if "=" in pair:
