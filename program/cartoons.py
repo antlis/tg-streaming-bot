@@ -2,6 +2,7 @@ import re
 import logging
 import urllib.request
 import json
+import os
 from time import time
 
 log = logging.getLogger(__name__)
@@ -13,13 +14,21 @@ _UA = (
 )
 _CACHE_TTL = 3600  # 1 hour
 
+# Proxy for South Park scraping (uses same PROXY_URL as yt-dlp)
+_PROXY_URL = os.getenv("PROXY_URL", "").strip()
+
 # In-memory cache: {show_id: {"seasons": [...], "episodes": {season_num: [...]}, "ts": float}}
 _CACHE = {}
 
 
 def _fetch_json(url):
     req = urllib.request.Request(url, headers={"User-Agent": _UA, "Accept": "application/json"})
-    resp = urllib.request.urlopen(req, timeout=15)
+    if _PROXY_URL:
+        proxy_handler = urllib.request.ProxyHandler({"http": _PROXY_URL, "https": _PROXY_URL})
+        opener = urllib.request.build_opener(proxy_handler)
+        resp = opener.open(req, timeout=15)
+    else:
+        resp = urllib.request.urlopen(req, timeout=15)
     return json.loads(resp.read().decode())
 
 
