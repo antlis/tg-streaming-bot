@@ -26,12 +26,12 @@ let
 
   ntgcallsWheels = {
     x86_64-linux = {
-      file = "ntgcalls-3.0.0-cp314-cp314-manylinux_2_28_x86_64.whl";
-      sha256 = "6105202a64d2e95e6a2d2a1ef9b6e102cdb1a314161a653f485ee942884003e4";
+      file = "ntgcalls-3.0.7-cp314-cp314-manylinux_2_28_x86_64.whl";
+      sha256 = "sha256-fYJrUeFHFIXd1D1KacJM82ufHWF+CfLOaBzZm2Jr9Ns=";
     };
     aarch64-linux = {
-      file = "ntgcalls-3.0.0-cp314-cp314-manylinux_2_28_aarch64.whl";
-      sha256 = "e3d07518462aceaa564c5f508d9a51e48f28e3862dab513f4486848ef0783d2d";
+      file = "ntgcalls-3.0.7-cp314-cp314-manylinux_2_28_aarch64.whl";
+      sha256 = "sha256-+BnViFroBQPPDH7NfPASl0RZSh0suEzUFz/569tr/Ak=";
     };
   };
 in
@@ -39,7 +39,7 @@ rec {
   # Native WebRTC/tgcalls library: prebuilt manylinux wheel, patched for Nix.
   ntgcalls = py.buildPythonPackage {
     pname = "ntgcalls";
-    version = "3.0.0";
+    version = "3.0.7";
     format = "wheel";
     src = wheel (
       {

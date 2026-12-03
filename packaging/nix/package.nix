@@ -17,7 +17,7 @@
 }:
 
 let
-  extra = callPackage ./python-deps.nix { };
+  extra = callPackage ./python-deps.nix { inherit python3; };
   pythonEnv = python3.withPackages (
     ps:
     [
