@@ -462,10 +462,20 @@ def _kb(page):
 def _game_kb():
     """Keyboard for selecting a GTA game."""
     rows = [
+        [InlineKeyboardButton("📁 GTA", callback_data="rdg:folder")],
+        [InlineKeyboardButton("📁 All radios", callback_data="rdf:0")],
+        [InlineKeyboardButton("🗑 Close", callback_data="cls")],
+    ]
+    return InlineKeyboardMarkup(rows)
+
+
+def _gta_games_kb():
+    """Keyboard showing all GTA games."""
+    rows = [
         [InlineKeyboardButton(f"🎮 {game}", callback_data=f"rds:{idx}")]
         for idx, game in enumerate(GTA_STATIONS.keys())
     ]
-    rows.append([InlineKeyboardButton("GTA | All radios", callback_data="rdf:0")])
+    rows.append([InlineKeyboardButton("◀ Back", callback_data="rdgback")])
     rows.append([InlineKeyboardButton("🗑 Close", callback_data="cls")])
     return InlineKeyboardMarkup(rows)
 
@@ -848,7 +858,13 @@ async def radio_page(_, query: CallbackQuery):
 @Client.on_callback_query(filters.regex(r"^rdgback$"))
 @errors_cb
 async def radio_game_back(_, query: CallbackQuery):
-    await query.edit_message_text("📻 **Radio** — choose a game or browse all:", reply_markup=_game_kb())
+    await query.edit_message_text("📻 **Radio** — choose a folder:", reply_markup=_game_kb())
+
+
+@Client.on_callback_query(filters.regex(r"^rdg:folder$"))
+@errors_cb
+async def radio_gta_folder(_, query: CallbackQuery):
+    await query.edit_message_text("📻 **GTA** — choose a game:", reply_markup=_gta_games_kb())
 
 
 @Client.on_callback_query(filters.regex(r"^rds:(\d+)$"))
