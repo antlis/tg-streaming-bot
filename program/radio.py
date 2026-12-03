@@ -68,7 +68,8 @@ def _render_card(station, art_url=None):
     if art_url:
         try:
             log.info(f"Fetching artwork for {station}: {art_url}")
-            data = urllib.request.urlopen(art_url, timeout=12).read()
+            req = urllib.request.Request(art_url, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"})
+            data = urllib.request.urlopen(req, timeout=12).read()
             log.info(f"Downloaded {len(data)} bytes for {station}")
             bg = Image.open(io.BytesIO(data)).convert("RGBA")
             log.info(f"Opened image for {station}: {bg.size} {bg.mode}")
