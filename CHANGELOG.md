@@ -4,6 +4,15 @@ All notable changes to **tg-streaming-bot** are documented here. The format is
 based on [Keep a Changelog](https://keepachangelog.com/), and the project aims to
 follow [Semantic Versioning](https://semver.org/).
 
+## [1.12.0] — 2026-12-04
+### Added
+- **GTA radio.** 165 in-game stations from gtamusic.fun, grouped per game (GTA 1 → GTA VI) with station artwork, browsable from `/radio` as **GTA** or as one flat **All radios** list.
+- **Radio in `/library`.** The library menu now has a 📻 Radio entry (shown even when no local `LIBRARY_ROOT` is configured) that opens the same GTA / All radios picker.
+
+### Fixed
+- **Cartoon scraping behind a proxy.** South Park lookups now honour `PROXY_URL`.
+- **Radio artwork 403s.** Station-art fetches send a browser User-Agent.
+
 ## [1.11.0] — 2026-10-01
 ### Added
 - **Nix flake.** `nix run github:antlis/tg-streaming-bot`; `.#with-browser` adds the headless-Chromium fallback; `nix develop` for a dev shell. Builds `kurigram`, `tgcrypto`, `py-tgcalls` and the native `ntgcalls` from PyPI wheels (none are in nixpkgs), wraps `yt-dlp`/`ffmpeg`/`git` onto `PATH`, and runs the bot from a writable state dir (`~/.local/state/tg-streaming-bot`) because it keeps `downloads/` and `search/` relative to the working directory. A home-manager module (`services.tg-streaming-bot`) runs it as a user service; optional VA-API via `withVaapi`. CI runs `nix flake check` (byte-compile, lint, import every module).

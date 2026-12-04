@@ -119,6 +119,7 @@ def _categories_kb():
                 f"{CATEGORY_EMOJI.get(name.lower(), '📁')} {name}",
                 callback_data=f"lx:{_tok(path)}:0")]
             for name, path in _top_categories()]
+    rows.append([InlineKeyboardButton("📻 Radio", callback_data="libradio")])
     # Web-sourced cartoon library
     rows.append([InlineKeyboardButton("🌐 Cartoons", callback_data="cx:shows")])
     rows.append([InlineKeyboardButton("🗑 Close", callback_data="cls")])
@@ -159,21 +160,22 @@ def _listing_kb(dirpath, page):
 @Client.on_message(command(["library", f"library@{BOT_USERNAME}", "lib"]) & other_filters)
 @errors
 async def library(c: Client, m: Message):
-    if _disabled() and not _top_categories():
-        # No local library — still show cartoons if available
-        if CARTOON_SHOWS:
-            return await m.reply(
-                "📚 **Library** — pick a category:",
-                reply_markup=_categories_kb(),
-            )
-        return await m.reply("📚 the local library isn't configured (set `LIBRARY_ROOT`).")
     await m.reply("📚 **Library** — pick a category:", reply_markup=_categories_kb())
 
 
 @Client.on_callback_query(filters.regex(r"^libcats$"))
 @errors_cb
 async def lib_cats_cb(_, query: CallbackQuery):
-    await query.edit_message_text("📚 **Local library** — pick a category:", reply_markup=_categories_kb())
+    await query.edit_message_text("📚 **Library** — pick a category:", reply_markup=_categories_kb())
+
+
+@Client.on_callback_query(filters.regex(r"^libradio$"))
+@errors_cb
+async def lib_radio_cb(_, query: CallbackQuery):
+    from program.radio import _game_kb
+    await query.edit_message_text(
+        "📻 **Radio** — choose a game or browse all:", reply_markup=_game_kb(),
+    )
 
 
 @Client.on_callback_query(filters.regex(r"^libnoop$"))
