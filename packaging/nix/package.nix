@@ -51,7 +51,7 @@ in
 stdenv.mkDerivation {
   pname = "tg-streaming-bot";
   # Keep in sync with the release tag / CHANGELOG.
-  version = "1.11.0";
+  version = "1.12.0";
 
   src = lib.fileset.toSource {
     root = ../..;
